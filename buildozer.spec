@@ -5,7 +5,7 @@ package.domain = org.tubesaver
 source.dir = .
 source.include_exts = py,png,ttf
 version = 1.0
-requirements = python3,kivy==2.3.1,yt-dlp,certifi,openssl,pyjnius,android,pillow,androidstorage4kivy
+requirements = python3,kivy==2.3.1,yt-dlp,certifi,openssl,pyjnius,android,pillow,androidstorage4kivy,charset-normalizer==3.4.4
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/icon.png
 android.presplash_color = #111114
