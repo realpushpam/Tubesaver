@@ -11,8 +11,6 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - run: sudo apt-get update && sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin pkg-config zlib1g-dev libncurses5-dev libtinfo5 cmake libffi-dev libssl-dev libltdl-dev
       - run: pip install buildozer "cython==0.29.37" setuptools
-      - run: curl -fsSL -o MaterialIcons-Regular.ttf https://raw.githubusercontent.com/google/material-design-icons/master/font/MaterialIcons-Regular.ttf
-      - run: curl -fsSL -o GoogleSans.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/googlesans/GoogleSans%5BGRAD%2Copsz%2Cwght%5D.ttf'
       - name: Prepare Android SDK (stable build-tools)
         run: |
           SDK="$ANDROID_HOME"
@@ -20,8 +18,8 @@ jobs:
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           mkdir -p "$SDK/tools/bin"
           ln -sf "$SDK/cmdline-tools/latest/bin/sdkmanager" "$SDK/tools/bin/sdkmanager"
-          echo "APP_ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
-          echo "APP_ANDROID_SKIP_UPDATE=True" >> "$GITHUB_ENV"
+          sed -i "/^\[app\]/a android.sdk_path = $SDK\nandroid.skip_update = True" buildozer.spec
+          grep -E "^android\.(sdk_path|skip_update)" buildozer.spec
       - run: buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with: {name: TubeSaver-apk, path: bin/*.apk}
