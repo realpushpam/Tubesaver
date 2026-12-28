@@ -1,25 +1,80 @@
 name: Build APK
-on: [push, workflow_dispatch]
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
 jobs:
   apk:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
-        with: {python-version: '3.11'}
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '17'}
-      - run: sudo apt-get update && sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin pkg-config zlib1g-dev libncurses5-dev libtinfo5 cmake libffi-dev libssl-dev libltdl-dev
-      - run: pip install buildozer "cython==0.29.37" setuptools
-      - name: Prepare Android SDK (stable build-tools)
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install system packages
         run: |
-          SDK="$ANDROID_HOME"
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          mkdir -p "$SDK/tools/bin"
-          ln -sf "$SDK/cmdline-tools/latest/bin/sdkmanager" "$SDK/tools/bin/sdkmanager"
-          sed -i "/^\[app\]/a android.sdk_path = $SDK\nandroid.skip_update = True" buildozer.spec
-          grep -E "^android\.(sdk_path|skip_update)" buildozer.spec
-      - run: buildozer -v android debug
+          sudo apt-get update
+          sudo apt-get install -y zip unzip autoconf automake libtool libtool-bin pkg-config zlib1g-dev libncurses5-dev libtinfo5 cmake libffi-dev libssl-dev libltdl-dev
+
+      - name: Install Buildozer
+        run: pip install buildozer "cython==0.29.37" setuptools
+
+      - name: Download fonts
+        run: |
+          curl -fsSL -o MaterialIcons-Regular.ttf https://raw.githubusercontent.com/google/material-design-icons/master/font/MaterialIcons-Regular.ttf
+          curl -fsSL -o GoogleSans.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/googlesans/GoogleSans%5BGRAD%2Copsz%2Cwght%5D.ttf'
+
+      - name: Prepare Android SDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p "$ANDROID_HOME/tools/bin"
+          ln -sf "$SDKM" "$ANDROID_HOME/tools/bin/sdkmanager"
+
+      - name: Point Buildozer to the SDK
+        run: |
+          sed -i -E '/^[#[:space:]]*android\.(sdk_path|skip_update|accept_sdk_license)[[:space:]]*=/d' buildozer.spec
+          sed -i "/^\[app\]/a android.sdk_path = $ANDROID_HOME\nandroid.skip_update = True\nandroid.accept_sdk_license = True" buildozer.spec
+          grep -n "^android\." buildozer.spec
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: |
+          grep -n -iE "error:|fatal|failed|not found|Traceback" build.log | head -40 || true
+          tail -n 80 build.log || true
+
       - uses: actions/upload-artifact@v4
-        with: {name: TubeSaver-apk, path: bin/*.apk}
+        if: success()
+        with:
+          name: apk
+          path: bin/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
